@@ -1,0 +1,10 @@
+{
+  "recorded_at_utc": "2026-12-01T20:08:07.452800+00:00",
+  "host_system": "Darwin",
+  "host_architecture": "arm64",
+  "docker_server": "29.10.1",
+  "docker_cpus": 8,
+  "docker_memory_bytes": 8319696896,
+  "starting_head": "ac4dfca",
+  "compose_version": "5.8.1"
+}

@@ -35,3 +35,6 @@ GRANT USAGE ON SCHEMA public TO iot_writer;
 GRANT SELECT, INSERT, UPDATE ON public.sensor_aggregates TO iot_writer;
 ALTER ROLE iot_writer IN DATABASE iot_data SET timezone TO 'UTC';
 COMMIT;
+
+-- Reuse the same idempotent role policy for fresh and existing volumes.
+\i /opt/iot/reader.sql

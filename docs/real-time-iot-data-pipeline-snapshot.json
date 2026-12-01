@@ -1,0 +1,30 @@
+{
+  "sql": {
+    "aggregate_rows": 303,
+    "events": 7005
+  },
+  "earliest": {
+    "0": 0,
+    "1": 0,
+    "2": 0
+  },
+  "latest": {
+    "0": 2205,
+    "1": 2283,
+    "2": 2517
+  },
+  "checkpoint": {
+    "commit_batch": 3,
+    "progress": {},
+    "observed_batches": 0,
+    "watermark_dropped": 0,
+    "input_rows_observed": 0,
+    "max_input_batch_duration_ms": 0,
+    "peak_state_memory_bytes": 0,
+    "committed_offsets": {
+      "0": 2205,
+      "1": 2283,
+      "2": 2517
+    }
+  }
+}

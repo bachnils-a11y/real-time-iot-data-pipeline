@@ -1,0 +1,110 @@
+{
+  "sql": {
+    "aggregate_rows": 1800,
+    "events": 1000000
+  },
+  "earliest": {
+    "0": 0,
+    "1": 0,
+    "2": 0
+  },
+  "latest": {
+    "0": 300279,
+    "1": 339782,
+    "2": 359939
+  },
+  "checkpoint": {
+    "commit_batch": 202,
+    "progress": {
+      "id": "54e6e6e1-2773-4eba-8a55-25a57e795ef3",
+      "runId": "446f24d2-1429-4e92-a3db-062ee93a573b",
+      "name": null,
+      "timestamp": "2026-12-01T20:19:20.001Z",
+      "batchId": 202,
+      "batchDuration": 233,
+      "numInputRows": 0,
+      "inputRowsPerSecond": 0.0,
+      "processedRowsPerSecond": 0.0,
+      "durationMs": {
+        "addBatch": 165,
+        "commitOffsets": 12,
+        "getBatch": 0,
+        "latestOffset": 7,
+        "queryPlanning": 20,
+        "triggerExecution": 233,
+        "walCommit": 21
+      },
+      "eventTime": {
+        "watermark": "2026-12-01T20:18:43.795Z"
+      },
+      "stateOperators": [
+        {
+          "operatorName": "stateStoreSave",
+          "numRowsTotal": 200,
+          "numRowsUpdated": 0,
+          "allUpdatesTimeMs": 25,
+          "numRowsRemoved": 0,
+          "allRemovalsTimeMs": 3,
+          "commitTimeMs": 67,
+          "memoryUsedBytes": 71440,
+          "numRowsDroppedByWatermark": 0,
+          "numShufflePartitions": 3,
+          "numStateStoreInstances": 3,
+          "customMetrics": {
+            "loadedMapCacheHitCount": 1212,
+            "loadedMapCacheMissCount": 0,
+            "stateOnCurrentVersionSizeBytes": 61008
+          }
+        }
+      ],
+      "sources": [
+        {
+          "description": "KafkaV2[Subscribe[sensor-events]]",
+          "startOffset": {
+            "sensor-events": {
+              "0": 300279,
+              "1": 339782,
+              "2": 359939
+            }
+          },
+          "endOffset": {
+            "sensor-events": {
+              "0": 300279,
+              "1": 339782,
+              "2": 359939
+            }
+          },
+          "latestOffset": {
+            "sensor-events": {
+              "0": 300279,
+              "1": 339782,
+              "2": 359939
+            }
+          },
+          "numInputRows": 0,
+          "inputRowsPerSecond": 0.0,
+          "processedRowsPerSecond": 0.0,
+          "metrics": {
+            "avgOffsetsBehindLatest": "0.0",
+            "maxOffsetsBehindLatest": "0",
+            "minOffsetsBehindLatest": "0"
+          }
+        }
+      ],
+      "sink": {
+        "description": "ForeachBatchSink",
+        "numOutputRows": -1
+      }
+    },
+    "observed_batches": 203,
+    "watermark_dropped": 0,
+    "input_rows_observed": 1000000,
+    "max_input_batch_duration_ms": 1275,
+    "peak_state_memory_bytes": 85040,
+    "committed_offsets": {
+      "0": 300279,
+      "1": 339782,
+      "2": 359939
+    }
+  }
+}

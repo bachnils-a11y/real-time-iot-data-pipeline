@@ -1,0 +1,101 @@
+{
+  "sql": {
+    "aggregate_rows": 0,
+    "events": 0
+  },
+  "earliest": {
+    "0": 0,
+    "1": 0,
+    "2": 0
+  },
+  "latest": {
+    "0": 0,
+    "1": 0,
+    "2": 0
+  },
+  "checkpoint": {
+    "commit_batch": 0,
+    "progress": {
+      "id": "c76dc40f-e04f-48a9-9bea-a20ec3d8760e",
+      "runId": "839e7e6e-6154-4dc1-930c-ecd84f8afe56",
+      "name": null,
+      "timestamp": "2026-12-01T20:06:56.235Z",
+      "batchId": 0,
+      "batchDuration": 2005,
+      "numInputRows": 0,
+      "inputRowsPerSecond": 0.0,
+      "processedRowsPerSecond": 0.0,
+      "durationMs": {
+        "addBatch": 1322,
+        "commitOffsets": 76,
+        "getBatch": 10,
+        "latestOffset": 248,
+        "queryPlanning": 321,
+        "triggerExecution": 2004,
+        "walCommit": 16
+      },
+      "eventTime": {
+        "watermark": "1970-01-01T00:00:00.000Z"
+      },
+      "stateOperators": [
+        {
+          "operatorName": "stateStoreSave",
+          "numRowsTotal": 0,
+          "numRowsUpdated": 0,
+          "allUpdatesTimeMs": 99,
+          "numRowsRemoved": 0,
+          "allRemovalsTimeMs": 3,
+          "commitTimeMs": 126,
+          "memoryUsedBytes": 720,
+          "numRowsDroppedByWatermark": 0,
+          "numShufflePartitions": 3,
+          "numStateStoreInstances": 3,
+          "customMetrics": {
+            "loadedMapCacheHitCount": 0,
+            "loadedMapCacheMissCount": 0,
+            "stateOnCurrentVersionSizeBytes": 288
+          }
+        }
+      ],
+      "sources": [
+        {
+          "description": "KafkaV2[Subscribe[sensor-events]]",
+          "startOffset": null,
+          "endOffset": {
+            "sensor-events": {
+              "0": 0,
+              "1": 0,
+              "2": 0
+            }
+          },
+          "latestOffset": {
+            "sensor-events": {
+              "0": 0,
+              "1": 0,
+              "2": 0
+            }
+          },
+          "numInputRows": 0,
+          "inputRowsPerSecond": 0.0,
+          "processedRowsPerSecond": 0.0,
+          "metrics": {
+            "avgOffsetsBehindLatest": "0.0",
+            "maxOffsetsBehindLatest": "0",
+            "minOffsetsBehindLatest": "0"
+          }
+        }
+      ],
+      "sink": {
+        "description": "ForeachBatchSink",
+        "numOutputRows": -1
+      }
+    },
+    "observed_batches": 1,
+    "watermark_dropped": 0,
+    "committed_offsets": {
+      "0": 0,
+      "1": 0,
+      "2": 0
+    }
+  }
+}

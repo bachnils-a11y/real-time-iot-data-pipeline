@@ -1,429 +1,62 @@
-PostgreSQL-Integration – tatsächlich lokal ausgeführt
-Prüfzeit: 2026-12-01T20:42:10.881321+01:00 (Europe/Berlin)
-Repository: /Users/nilsbach/Developer/real-time-iot-data-pipeline
-GitHub: https://github.com/bachnils-a11y/real-time-iot-data-pipeline
-Git-HEAD unverändert: bdc04c9 Implement Kafka ingestion and IoT sensor producer
+Historical PostgreSQL sink integration verification
+Executed locally on the Mac with Docker Desktop, 2026-12-01.
+This English summary retains the measurements from the earlier verification;
+personal local paths and unnecessary container/anonymous-volume IDs were removed.
+See phase2-verification.md for the subsequent seven-work-package verification.
 
-ERGEBNIS
-Die Schritte 3–8 wurden im vorhandenen lokalen Repository und mit Docker Desktop
-auf dem Mac durchgeführt. Keine Cloud-Laufzeit wurde als lokaler Test verwendet.
-Baseline vor Zusatztests: 302 Aggregationszeilen, SUM(event_count) = 7003.
-Nach zwei separat gekennzeichneten Live-Events: 303 Aggregationszeilen, Summe 7005.
-Manuelle Werte im Fenster 2026-12-01 10:00:00 bis 10:01:00 UTC:
-sensor-001: count 2; Temperatur avg/min/max 22.8/22.5/23.1;
-            Feuchtigkeit avg/min/max 45.6/45.2/46.0.
-sensor-002: count 1; Temperatur avg/min/max 21.8/21.8/21.8;
-            Feuchtigkeit avg/min/max 50.1/50.1/50.1.
+Historical implementation baseline: bdc04c9.
+At the start of the subsequent Phase 2 work: ac4dfca (sink work already committed).
+No cloud runtime is represented as a Mac test.
 
-AUSGANGSZUSTAND UND DATENERHALT
-Bereits vor diesem Auftrag lokal geändert: compose.yaml; processing/ unversioniert.
-Diese lokale Implementierung wurde erweitert, nicht zurückgesetzt.
-Kafka lief gesund; Processing lief mit Console Sink.
-Kafka-Startoffsets: 0/0/0; Endoffsets: 2205/2281/2517 = 7003.
-Kafka-Container-ID vor UND nach der Arbeit:
-75c1f40aeb8145ff21efc9a6d3025ae0182184f118735ebeda3aeab927b4007b
-Erhaltene Volumes: real-time-iot-data-pipeline_kafka_data und
-real-time-iot-data-pipeline_spark_checkpoints; auch die vorhandenen anonymen
-Kafka-Volumes blieben angebunden. /checkpoints/console blieb erhalten.
-Neu: real-time-iot-data-pipeline_postgres_data, /checkpoints/postgres.
-Gestoppt/neu erstellt/neu gestartet wurde ausschließlich Processing.
-Kein compose down, kein Volume-Löschen, kein Reset, kein Commit, kein Push.
-Kafka und PostgreSQL laufen gesund, Processing läuft.
+DATA RECONCILIATION
+Before the two marked live-upsert probes:
+  Kafka earliest offsets: 0 / 0 / 0
+  Kafka latest offsets: 2205 / 2281 / 2517 = 7003
+  PostgreSQL: 302 aggregate rows; SUM(event_count) = 7003
+After the two probes:
+  Kafka latest offsets: 2205 / 2283 / 2517 = 7005
+  PostgreSQL: 303 aggregate rows; SUM(event_count) = 7005
+  Latest committed Spark batch: 3; committed batches: 0, 1, 2, 3
+  Committed Kafka offsets: {0: 2205, 1: 2283, 2: 2517}
+The difference of two records is intentional, not unexplained data duplication.
 
-DATEIEN UND VERHALTEN
-compose.yaml: database mit postgres:17, persistentem Volume, Healthcheck,
-              internem database_network (internal: true), ohne Host-Port;
-              Processing mit DB-Konfiguration, Health-Abhängigkeit, UTC,
-              eigenem PostgreSQL-Checkpoint und Zugriff auf beide Netzwerke.
-database/init.sql: TIMESTAMPTZ-Fenster, alle geforderten Kennzahlen, updated_at,
-              zusammengesetzter PK, Zeitindex und CHECK-Constraints;
-              iot_writer ohne Admin-Rechte, nur CONNECT/USAGE/SELECT/INSERT/UPDATE;
-              CREATE für PUBLIC entzogen, DELETE für Writer nicht erlaubt.
-processing/requirements.txt: psycopg[binary]==3.2.13.
-processing/Dockerfile: Installation nach /opt/python-deps, Python-Pfad und TZ=UTC,
-              weiterhin Spark 4.0.1, nicht privilegierter Containerbenutzer 185.
-processing/stream_processor.py: foreachBatch, parametrisierte Upserts,
-              eine Transaktion pro nicht leerem Batch, UTC-Zeitstempel;
-              kumulierte Werte werden ersetzt, nicht addiert.
-              Validierung, 60s Windows, 30s Watermark und 5s Trigger erhalten.
-.env.example: ausschließlich Passwort-Platzhalter hinzugefügt.
-.env (lokal ignoriert): zwei verschiedene zufällige 192-Bit-Passwörter,
-              Dateirechte 0600. Keine Passwortwerte im Bericht.
-.gitignore: war bereits korrekt, deshalb unverändert.
-tests/verify_postgres_sink.py: echter PostgreSQL-Integrationstest für Wiederholung,
-              leere Batches, vollständigen Rollback und Writer-Berechtigungen.
-docs/postgresql-integration-verification.txt: dieser Prüfbericht.
+KNOWN-VALUE CHECKS
+Window 2026-12-01 10:00:00 through 10:01:00 UTC:
+  sensor-001: count 2; temperature avg/min/max 22.8 / 22.5 / 23.1;
+              humidity avg/min/max 45.6 / 45.2 / 46.0
+  sensor-002: count 1; temperature avg/min/max 21.8 / 21.8 / 21.8;
+              humidity avg/min/max 50.1 / 50.1 / 50.1
+Two marked sensor-100 live events shared timestamp
+2026-12-01T19:40:48.761839+00:00, with temperature/humidity 20/40 and 24/50.
+The existing window aggregate was updated using cumulative absolute values.
 
-WICHTIGE TATSÄCHLICH AUSGEFÜHRTE BEFEHLE
-Alle Projektbefehle liefen im oben genannten Repository.
-git status --short --branch
-git log -1 --oneline
-docker context show
-docker ps --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}'
-docker compose exec -T kafka /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server kafka:9092 --topic sensor-events --time earliest
-docker compose exec -T kafka /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server kafka:9092 --topic sensor-events --time latest
-docker compose stop processing
-python3 /private/tmp/integrate_iot_postgres.py
-    Lokale Änderungen und geheime Passworterzeugung, ohne Passwortausgabe.
-git check-ignore .env
-git ls-files .env
-stat -f '%Sp %N' .env
-docker compose config --quiet
-docker compose up -d --no-deps --wait database
-docker compose build processing
-docker run --rm --entrypoint python3 real-time-iot-data-pipeline-processing -c 'import sys,platform,psycopg; print(sys.version); print(platform.machine()); print("psycopg",psycopg.__version__, "implementation",psycopg.pq.__impl__)'
-docker compose up -d --no-deps processing
-python3 /private/tmp/capture_iot_baseline.py
-docker compose exec -T processing python3 < tests/verify_postgres_sink.py
-python3 /private/tmp/live_iot_upsert_test.py
-docker compose restart processing
-python3 /private/tmp/final_iot_audit.py
-git diff --check
+INTEGRATION CHECKS THAT PASSED
+- Kafka-to-Spark-to-PostgreSQL count reconciliation.
+- Reapplying one existing aggregate twice preserved row count and total events.
+- Empty batch produced no database changes.
+- A two-row batch whose second row violated event_count > 0 rolled back entirely;
+  the first probe row did not remain in the database.
+- A real iot_writer connection could SELECT/INSERT/UPDATE but not DELETE,
+  CREATE in the public schema, or CREATE in the database.
+- Spark restart without new events retained all 303 rows / 7005 events.
+- Database had no host port and only joined an internal Docker network.
+- Local .env was ignored, not tracked, mode 0600; no password values were found
+  in the checked source/report/log outputs.
 
-Die /private/tmp-Helfer sind einmalige Ausführungshilfen. Die tatsächlichen SQL-
-und Docker-Aufrufe samt Ergebnissen und Live-Payloads stehen nachfolgend.
-Der wiederholbare Sink-Test liegt dauerhaft unter tests/verify_postgres_sink.py.
-Wiederholte Sink-Tests ändern updated_at einer vorhandenen Aggregation; sie
-erhöhen weder die Anzahl der gespeicherten Zeilen noch SUM(event_count).
+REPEATABLE SINK TEST
+From the repository root, after at least one aggregate exists:
+  docker compose exec -T processing python3 < tests/verify_postgres_sink.py
+The replay probe can update updated_at, but never adds events or rows.
+The rollback probe is transactional and leaves no probe data.
 
-LAUFZEIT UND AUFFÄLLIGKEITEN
-Host: Darwin arm64, Docker-Kontext desktop-linux.
-Container: Python 3.10.12, aarch64; Spark 4.0.1; Psycopg 3.2.13 (binary);
-PostgreSQL 17.12. Das cp310-manylinux2014-aarch64-Wheel ließ sich bauen/laden.
-Ein erster separater python3-Prüfaufruf mit direktem 'import pyspark' scheiterte:
-Spark liefert PySpark als ZIP unter /opt/spark/python/lib, nicht als globales
-Python-Paket. spark-submit setzt diese Pfade korrekt. Der Integrationstest
-ergänzt sie für den direkten Python-Aufruf. Die produktive Spark-Abfrage lief.
-Ein frühes 'ls /checkpoints/postgres' und SQL COUNT=0 erfolgten noch während des
-Kafka-Connector-Downloads. Spark legte den neuen Checkpoint anschließend selbst
-im vorhandenen, für UID 185 beschreibbaren Volume an; kein Rechte-Reset nötig.
-Erststart lud Kafka-/Hadoop-Abhängigkeiten über Maven; dies verzögerte den Start.
-Warnungen zu nativer Hadoop-Bibliothek und deaktiviertem Adaptive Query Execution
-blieben unkritisch. Kein produktiver Laufzeitfehler erforderte einen weiteren Fix.
-Die Systemabfrage 'sysctl -n hw.model' war in der eingeschränkten Ausführungsumgebung
-nicht erlaubt; ein konkreter Hardwaremodellcode wurde deshalb nicht verifiziert.
+RUNTIME OBSERVED
+Darwin arm64 host, Docker Desktop Linux containers.
+Processing: Python 3.10.12, aarch64, Spark 4.0.1, psycopg 3.2.13 binary.
+The producer separately uses python:3.12-slim.
 
-TESTGRENZEN UND VERBLEIBENDE ARBEIT
-Bestätigt: 7003 ursprüngliche Events vollständig in der SQL-Summe; bekannte
-manuelle Werte; Live-Update derselben Zeile; identischer Replay ohne Zuwachs;
-vollständiger Rollback bei CHECK-Verstoß; Writer-Rechte; Processing-Neustart
-mit unveränderten Summen und vorhandenem, bis zu den Kafka-Endoffsets committetem
-Checkpoint. Der Neustart wurde ohne ein weiteres neues Eingabeevent geprüft.
-Nicht geprüft: abrupter Absturz zwischen SQL-Commit und Spark-Checkpoint,
-Ausfall/Wiederherstellung von PostgreSQL oder Kafka, Langzeitbetrieb, Vollbackup,
-Neuaufbau auf einem frischen Rechner, umfassende Negativtests der Validierung,
-Lasttest mit einer Million Events, Performance unter hoher Sensorzahl.
-collect() sammelt aggregierte Batch-Zeilen im Driver; für diese Datenmenge getestet,
-bei starkem Wachstum ist eine verteilte Schreibstrategie zu prüfen.
-foreachBatch ist grundsätzlich mindestens-einmal; die Upserts verhindern für
-identische kumulierte Ergebnisse Mehrfachzählung. Keine pauschale Exactly-once-
-Garantie für beliebige Wiederherstellungs-/Parallelitätsszenarien behauptet.
-Kafka-Retention bleibt unverändert 24 Stunden; Datenlücken werden weiterhin über
-failOnDataLoss=true als Fehler behandelt. Aggregation dedupliziert event_id nicht.
-Init-SQL läuft nur bei leerem PostgreSQL-Volume. Spätere Änderungen benötigen
-Migrationen. Das Ändern von .env rotiert vorhandene DB-Passwörter nicht automatisch.
-.env nutzt lokale Dateirechte, kein zentrales Secrets-Management; berechtigte
-Docker-Administratoren können Container-Umgebungsvariablen weiterhin lesen.
-Nächste Schritte: Codeänderungen prüfen/committen nach eigener Entscheidung,
-Wiederherstellungs- und Lasttests, Dokumentation/Evidenz für das IU-Projekt.
-Keine verbindliche IU-Abgabe vorgenommen und keine Abnahmeanforderungen bewertet.
-
-HERANGEZOGENE PRIMÄRQUELLEN
-https://spark.apache.org/docs/4.0.1/streaming/apis-on-dataframes-and-datasets.html
-https://www.psycopg.org/psycopg3/docs/basic/install.html
-https://www.psycopg.org/psycopg3/docs/basic/transactions.html
-https://hub.docker.com/_/postgres
-
-BASELINE – ECHTE BEFEHLE UND AUSGABEN (VOR ZUSÄTZLICHEN EVENTS)
-
-$ docker compose exec -T database psql -U postgres -d iot_data -At -c 'SELECT COUNT(*), COALESCE(SUM(event_count), 0) FROM sensor_aggregates;'
-Exit-Code: 0
-302|7003
-
-$ docker compose exec -T database psql -U postgres -d iot_data -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS aggregate_rows, SUM(event_count) AS total_events FROM sensor_aggregates;'
-Exit-Code: 0
- aggregate_rows | total_events 
-----------------+--------------
-            302 |         7003
-(1 row)
-
-
-$ docker compose exec -T database psql -U postgres -d iot_data -v ON_ERROR_STOP=1 -c 'SELECT sensor_id, window_start, window_end, event_count, avg_temperature, min_temperature, max_temperature, avg_humidity, min_humidity, max_humidity FROM sensor_aggregates ORDER BY window_start DESC, sensor_id LIMIT 10;'
-Exit-Code: 0
- sensor_id  |      window_start      |       window_end       | event_count | avg_temperature | min_temperature | max_temperature | avg_humidity | min_humidity | max_humidity 
-------------+------------------------+------------------------+-------------+-----------------+-----------------+-----------------+--------------+--------------+--------------
- sensor-001 | 2026-12-01 19:29:00+00 | 2026-12-01 19:30:00+00 |          31 |           23.83 |           15.26 |           34.76 |         57.9 |        31.63 |        79.61
- sensor-002 | 2026-12-01 19:29:00+00 | 2026-12-01 19:30:00+00 |          40 |           24.22 |           15.09 |           34.97 |        51.37 |        30.11 |        75.01
- sensor-003 | 2026-12-01 19:29:00+00 | 2026-12-01 19:30:00+00 |          49 |           24.56 |           15.17 |           34.41 |        55.88 |        30.68 |        79.52
- sensor-004 | 2026-12-01 19:29:00+00 | 2026-12-01 19:30:00+00 |          37 |           25.18 |           15.96 |           34.79 |        55.73 |        31.32 |         79.5
- sensor-005 | 2026-12-01 19:29:00+00 | 2026-12-01 19:30:00+00 |          36 |            24.8 |           16.69 |           34.81 |        55.29 |         33.7 |         78.9
- sensor-006 | 2026-12-01 19:29:00+00 | 2026-12-01 19:30:00+00 |          46 |           25.18 |           15.73 |           34.59 |        54.26 |        30.81 |        77.97
- sensor-007 | 2026-12-01 19:29:00+00 | 2026-12-01 19:30:00+00 |          43 |           25.91 |           16.69 |           34.41 |        54.12 |        30.03 |        79.66
- sensor-008 | 2026-12-01 19:29:00+00 | 2026-12-01 19:30:00+00 |          35 |           25.53 |           16.53 |           34.03 |        51.37 |        30.61 |         79.6
- sensor-009 | 2026-12-01 19:29:00+00 | 2026-12-01 19:30:00+00 |          39 |           24.48 |              15 |           34.42 |         56.3 |        31.34 |        76.31
- sensor-010 | 2026-12-01 19:29:00+00 | 2026-12-01 19:30:00+00 |          34 |           25.85 |           16.41 |           34.66 |        55.72 |        30.56 |        78.71
-(10 rows)
-
-
-$ docker compose exec -T database psql -U postgres -d iot_data -v ON_ERROR_STOP=1 -c 'SELECT * FROM sensor_aggregates WHERE window_start = '"'"'2026-12-01 10:00:00+00'"'"' ORDER BY sensor_id;'
-Exit-Code: 0
- sensor_id  |      window_start      |       window_end       | event_count | avg_temperature | min_temperature | max_temperature | avg_humidity | min_humidity | max_humidity |          updated_at           
-------------+------------------------+------------------------+-------------+-----------------+-----------------+-----------------+--------------+--------------+--------------+-------------------------------
- sensor-001 | 2026-12-01 10:00:00+00 | 2026-12-01 10:01:00+00 |           2 |            22.8 |            22.5 |            23.1 |         45.6 |         45.2 |           46 | 2026-12-01 19:39:36.047538+00
- sensor-002 | 2026-12-01 10:00:00+00 | 2026-12-01 10:01:00+00 |           1 |            21.8 |            21.8 |            21.8 |         50.1 |         50.1 |         50.1 | 2026-12-01 19:39:36.047538+00
-(2 rows)
-
-
-$ docker compose logs --tail=12 processing
-Exit-Code: 0
-processing-1  | Starting IoT streaming processor
-processing-1  | Kafka topic: sensor-events
-processing-1  | Window duration: 60 seconds
-processing-1  | Watermark delay: 30 seconds
-processing-1  | Trigger interval: 5 seconds
-processing-1  | 26/12/01 19:39:32 WARN ResolveWriteToStream: spark.sql.adaptive.enabled is not supported in streaming DataFrames/Datasets and will be disabled.
-processing-1  | Batch 0: 302 aggregate rows written to PostgreSQL
-[Ausschnitt: Bibliotheks-Startmeldungen weggelassen.]
-
-SEPARATER LIVE-TEST
-Run-ID: postgres-live-0064df756a2f
-Eventzeit UTC: 2026-12-01T19:40:48.761839+00:00
-Fensterbeginn UTC: 2026-12-01T19:40:00+00:00
-Baseline: 302|7003
-Endstand: 303|7005
-Nach Event 1: genau eine Zeile, count 1, avg temperature 20, avg humidity 40.
-Nach Event 2: dieselbe Zeile, count 2, avg temperature 22, avg humidity 45.
-Die zwei Events bleiben in Kafka und PostgreSQL erhalten.
-
-$ docker compose exec -T database psql -U postgres -d iot_data -At -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*), SUM(event_count) FROM sensor_aggregates;'
-Exit-Code: 0
-302|7003
-
-$ docker compose exec -T database psql -U postgres -d iot_data -At -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) FROM sensor_aggregates WHERE sensor_id='"'"'sensor-100'"'"' AND window_start='"'"'2026-12-01T19:40:00+00:00'"'"'::timestamptz;'
-Exit-Code: 0
-0
-
-$ docker compose exec -T kafka /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server kafka:9092 --topic sensor-events --property parse.key=true --property 'key.separator=|' --producer-property acks=all --producer-property enable.idempotence=true
-Exit-Code: 0
-Standardeingabe:
-sensor-100|{"event_id": "postgres-live-0064df756a2f-1", "sensor_id": "sensor-100", "event_time": "2026-12-01T19:40:48.761839+00:00", "temperature": 20.0, "humidity": 40.0}
-Warning: --producer-property is deprecated and will be removed in a future version. Use --command-property instead.
-Warning: --property is deprecated and will be removed in a future version. Use --reader-property instead.
-
-$ docker compose exec -T database psql -U postgres -d iot_data -At -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*), SUM(event_count), MAX(avg_temperature), MAX(avg_humidity) FROM sensor_aggregates WHERE sensor_id='"'"'sensor-100'"'"' AND window_start='"'"'2026-12-01T19:40:00+00:00'"'"'::timestamptz;'
-Exit-Code: 0
-0|||
-
-$ docker compose exec -T database psql -U postgres -d iot_data -At -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*), SUM(event_count), MAX(avg_temperature), MAX(avg_humidity) FROM sensor_aggregates WHERE sensor_id='"'"'sensor-100'"'"' AND window_start='"'"'2026-12-01T19:40:00+00:00'"'"'::timestamptz;'
-Exit-Code: 0
-1|1|20|40
-
-$ docker compose exec -T kafka /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server kafka:9092 --topic sensor-events --property parse.key=true --property 'key.separator=|' --producer-property acks=all --producer-property enable.idempotence=true
-Exit-Code: 0
-Standardeingabe:
-sensor-100|{"event_id": "postgres-live-0064df756a2f-2", "sensor_id": "sensor-100", "event_time": "2026-12-01T19:40:48.761839+00:00", "temperature": 24.0, "humidity": 50.0}
-Warning: --producer-property is deprecated and will be removed in a future version. Use --command-property instead.
-Warning: --property is deprecated and will be removed in a future version. Use --reader-property instead.
-
-$ docker compose exec -T database psql -U postgres -d iot_data -At -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*), SUM(event_count), MAX(avg_temperature), MAX(avg_humidity) FROM sensor_aggregates WHERE sensor_id='"'"'sensor-100'"'"' AND window_start='"'"'2026-12-01T19:40:00+00:00'"'"'::timestamptz;'
-Exit-Code: 0
-1|1|20|40
-
-$ docker compose exec -T database psql -U postgres -d iot_data -At -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*), SUM(event_count), MAX(avg_temperature), MAX(avg_humidity) FROM sensor_aggregates WHERE sensor_id='"'"'sensor-100'"'"' AND window_start='"'"'2026-12-01T19:40:00+00:00'"'"'::timestamptz;'
-Exit-Code: 0
-1|1|20|40
-
-$ docker compose exec -T database psql -U postgres -d iot_data -At -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*), SUM(event_count), MAX(avg_temperature), MAX(avg_humidity) FROM sensor_aggregates WHERE sensor_id='"'"'sensor-100'"'"' AND window_start='"'"'2026-12-01T19:40:00+00:00'"'"'::timestamptz;'
-Exit-Code: 0
-1|1|20|40
-
-$ docker compose exec -T database psql -U postgres -d iot_data -At -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*), SUM(event_count), MAX(avg_temperature), MAX(avg_humidity) FROM sensor_aggregates WHERE sensor_id='"'"'sensor-100'"'"' AND window_start='"'"'2026-12-01T19:40:00+00:00'"'"'::timestamptz;'
-Exit-Code: 0
-1|2|22|45
-
-$ docker compose exec -T database psql -U postgres -d iot_data -At -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*), SUM(event_count) FROM sensor_aggregates;'
-Exit-Code: 0
-303|7005
-
-ABSCHLIESSENDE PRÜFUNG NACH PROCESSING-NEUSTART
-
-$ docker compose config --quiet
-Exit-Code: 0
-
-$ docker compose ps
-Exit-Code: 0
-NAME                                       IMAGE                                    COMMAND                  SERVICE      CREATED          STATUS                    PORTS
-real-time-iot-data-pipeline-database-1     postgres:17                              "docker-entrypoint.s…"   database     3 minutes ago    Up 3 minutes (healthy)    5432/tcp
-real-time-iot-data-pipeline-kafka-1        apache/kafka:4.3.2                       "/__cacert_entrypoin…"   kafka        44 minutes ago   Up 44 minutes (healthy)   9092/tcp
-real-time-iot-data-pipeline-processing-1   real-time-iot-data-pipeline-processing   "/opt/spark/bin/spar…"   processing   3 minutes ago    Up 19 seconds             
-
-$ docker inspect real-time-iot-data-pipeline-kafka-1 --format '{{.Id}} {{range .Mounts}}{{.Name}} -> {{.Destination}}; {{end}}'
-Exit-Code: 0
-75c1f40aeb8145ff21efc9a6d3025ae0182184f118735ebeda3aeab927b4007b f4b20fa428b34b87d02deb162945fd4e0e5988cc9fbc305c4945f1ab6fe6187e -> /etc/kafka/secrets; 7c8ef3acfd95f722f0bd0d47ff3647aa50c724e16f1315ace93b2eaa2cbfe905 -> /mnt/shared/config; real-time-iot-data-pipeline_kafka_data -> /var/lib/kafka/data; 
-
-$ docker inspect real-time-iot-data-pipeline-database-1 --format 'Ports={{json .HostConfig.PortBindings}} Networks={{range $key,$value := .NetworkSettings.Networks}}{{$key}} {{end}}'
-Exit-Code: 0
-Ports={} Networks=real-time-iot-data-pipeline_database_network 
-
-$ docker network inspect real-time-iot-data-pipeline_database_network --format 'Internal={{.Internal}}'
-Exit-Code: 0
-Internal=true
-
-$ docker compose exec -T kafka /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server kafka:9092 --topic sensor-events --time earliest
-Exit-Code: 0
-sensor-events:0:0
-sensor-events:1:0
-sensor-events:2:0
-
-$ docker compose exec -T kafka /opt/kafka/bin/kafka-get-offsets.sh --bootstrap-server kafka:9092 --topic sensor-events --time latest
-Exit-Code: 0
-sensor-events:0:2205
-sensor-events:1:2283
-sensor-events:2:2517
-
-$ docker compose exec -T database psql -U postgres -d iot_data -v ON_ERROR_STOP=1 -c 'SELECT version();'
-Exit-Code: 0
-                                                          version                                                           
-----------------------------------------------------------------------------------------------------------------------------
- PostgreSQL 17.12 (Debian 17.12-1.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit
-(1 row)
-
-
-$ docker compose exec -T database psql -U postgres -d iot_data -v ON_ERROR_STOP=1 -c '\d+ public.sensor_aggregates'
-Exit-Code: 0
-                                                 Table "public.sensor_aggregates"
-     Column      |           Type           | Collation | Nullable | Default | Storage  | Compression | Stats target | Description 
------------------+--------------------------+-----------+----------+---------+----------+-------------+--------------+-------------
- sensor_id       | character varying(32)    |           | not null |         | extended |             |              | 
- window_start    | timestamp with time zone |           | not null |         | plain    |             |              | 
- window_end      | timestamp with time zone |           | not null |         | plain    |             |              | 
- event_count     | bigint                   |           | not null |         | plain    |             |              | 
- avg_temperature | double precision         |           | not null |         | plain    |             |              | 
- min_temperature | double precision         |           | not null |         | plain    |             |              | 
- max_temperature | double precision         |           | not null |         | plain    |             |              | 
- avg_humidity    | double precision         |           | not null |         | plain    |             |              | 
- min_humidity    | double precision         |           | not null |         | plain    |             |              | 
- max_humidity    | double precision         |           | not null |         | plain    |             |              | 
- updated_at      | timestamp with time zone |           | not null | now()   | plain    |             |              | 
-Indexes:
-    "sensor_aggregates_pkey" PRIMARY KEY, btree (sensor_id, window_start, window_end)
-    "idx_sensor_aggregates_window" btree (window_start)
-Check constraints:
-    "sensor_aggregates_check" CHECK (window_end > window_start)
-    "sensor_aggregates_event_count_check" CHECK (event_count > 0)
-Access method: heap
-
-
-$ docker compose exec -T database psql -U postgres -d iot_data -v ON_ERROR_STOP=1 -c 'SELECT rolname, rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls FROM pg_roles WHERE rolname='"'"'iot_writer'"'"';'
-Exit-Code: 0
-  rolname   | rolsuper | rolcreatedb | rolcreaterole | rolreplication | rolbypassrls 
-------------+----------+-------------+---------------+----------------+--------------
- iot_writer | f        | f           | f             | f              | f
-(1 row)
-
-
-$ docker compose exec -T database psql -U postgres -d iot_data -v ON_ERROR_STOP=1 -c 'SELECT grantee, privilege_type FROM information_schema.role_table_grants WHERE grantee='"'"'iot_writer'"'"' ORDER BY privilege_type;'
-Exit-Code: 0
-  grantee   | privilege_type 
-------------+----------------
- iot_writer | INSERT
- iot_writer | SELECT
- iot_writer | UPDATE
-(3 rows)
-
-
-$ docker compose exec -T database psql -U postgres -d iot_data -v ON_ERROR_STOP=1 -c 'SELECT COUNT(*) AS aggregate_rows, SUM(event_count) AS total_events FROM sensor_aggregates;'
-Exit-Code: 0
- aggregate_rows | total_events 
-----------------+--------------
-            303 |         7005
-(1 row)
-
-
-$ docker compose exec -T database psql -U postgres -d iot_data -v ON_ERROR_STOP=1 -c 'SELECT sensor_id, window_start, window_end, event_count, avg_temperature, min_temperature, max_temperature, avg_humidity, min_humidity, max_humidity FROM sensor_aggregates ORDER BY window_start DESC, sensor_id LIMIT 10;'
-Exit-Code: 0
- sensor_id  |      window_start      |       window_end       | event_count | avg_temperature | min_temperature | max_temperature | avg_humidity | min_humidity | max_humidity 
-------------+------------------------+------------------------+-------------+-----------------+-----------------+-----------------+--------------+--------------+--------------
- sensor-100 | 2026-12-01 19:40:00+00 | 2026-12-01 19:41:00+00 |           2 |              22 |              20 |              24 |           45 |           40 |           50
- sensor-001 | 2026-12-01 19:29:00+00 | 2026-12-01 19:30:00+00 |          31 |           23.83 |           15.26 |           34.76 |         57.9 |        31.63 |        79.61
- sensor-002 | 2026-12-01 19:29:00+00 | 2026-12-01 19:30:00+00 |          40 |           24.22 |           15.09 |           34.97 |        51.37 |        30.11 |        75.01
- sensor-003 | 2026-12-01 19:29:00+00 | 2026-12-01 19:30:00+00 |          49 |           24.56 |           15.17 |           34.41 |        55.88 |        30.68 |        79.52
- sensor-004 | 2026-12-01 19:29:00+00 | 2026-12-01 19:30:00+00 |          37 |           25.18 |           15.96 |           34.79 |        55.73 |        31.32 |         79.5
- sensor-005 | 2026-12-01 19:29:00+00 | 2026-12-01 19:30:00+00 |          36 |            24.8 |           16.69 |           34.81 |        55.29 |         33.7 |         78.9
- sensor-006 | 2026-12-01 19:29:00+00 | 2026-12-01 19:30:00+00 |          46 |           25.18 |           15.73 |           34.59 |        54.26 |        30.81 |        77.97
- sensor-007 | 2026-12-01 19:29:00+00 | 2026-12-01 19:30:00+00 |          43 |           25.91 |           16.69 |           34.41 |        54.12 |        30.03 |        79.66
- sensor-008 | 2026-12-01 19:29:00+00 | 2026-12-01 19:30:00+00 |          35 |           25.53 |           16.53 |           34.03 |        51.37 |        30.61 |         79.6
- sensor-009 | 2026-12-01 19:29:00+00 | 2026-12-01 19:30:00+00 |          39 |           24.48 |              15 |           34.42 |         56.3 |        31.34 |        76.31
-(10 rows)
-
-
-$ docker compose exec -T database psql -U postgres -d iot_data -v ON_ERROR_STOP=1 -c 'SELECT * FROM sensor_aggregates WHERE window_start='"'"'2026-12-01 10:00:00+00'"'"' ORDER BY sensor_id;'
-Exit-Code: 0
- sensor_id  |      window_start      |       window_end       | event_count | avg_temperature | min_temperature | max_temperature | avg_humidity | min_humidity | max_humidity |          updated_at           
-------------+------------------------+------------------------+-------------+-----------------+-----------------+-----------------+--------------+--------------+--------------+-------------------------------
- sensor-001 | 2026-12-01 10:00:00+00 | 2026-12-01 10:01:00+00 |           2 |            22.8 |            22.5 |            23.1 |         45.6 |         45.2 |           46 | 2026-12-01 19:39:36.047538+00
- sensor-002 | 2026-12-01 10:00:00+00 | 2026-12-01 10:01:00+00 |           1 |            21.8 |            21.8 |            21.8 |         50.1 |         50.1 |         50.1 | 2026-12-01 19:39:36.047538+00
-(2 rows)
-
-
-$ docker compose exec -T processing python3 < tests/verify_postgres_sink.py
-Exit-Code: 0
-Runtime: Python 3.10.12, aarch64, Spark 4.0.1, psycopg 3.2.13, implementation=binary
-Connection: {'current_user': 'iot_writer', 'timezone': 'UTC'}
-Batch verification-replay-1: 1 aggregate rows written to PostgreSQL
-Batch verification-replay-2: 1 aggregate rows written to PostgreSQL
-Replay and empty batch: PASS (row count and event sum unchanged)
-Writer privileges: {'read': True, 'insert': True, 'update': True, 'delete': False, 'create': False, 'create_db': False}
-Atomic rollback: PASS (no probe row persisted; original totals unchanged)
-
-$ docker compose exec -T processing ls -ld /checkpoints /checkpoints/console /checkpoints/postgres
-Exit-Code: 0
-drwxr-xr-x 4 spark root  4096 Dec  1 19:39 /checkpoints
-drwxr-xr-x 6 spark root  4096 Dec  1 19:26 /checkpoints/console
-drwxr-xr-x 6 spark spark 4096 Dec  1 19:39 /checkpoints/postgres
-
-$ docker compose exec -T processing python3 -c 'from pathlib import Path; import json; p=Path('"'"'/checkpoints/postgres'"'"'); files=sorted((f for f in (p/'"'"'offsets'"'"').iterdir() if f.name.isdigit()),key=lambda f:int(f.name)); f=files[-1]; print('"'"'Latest checkpoint offset batch:'"'"',f.name); print(f.read_text()); print('"'"'Latest committed batches:'"'"',sorted((int(f.name) for f in (p/'"'"'commits'"'"').iterdir() if f.name.isdigit()))[-5:])'
-Exit-Code: 0
-Latest checkpoint offset batch: 3
-v1
-{"batchWatermarkMs":1796154018761,"batchTimestampMs":1796154055005,"conf":{"spark.sql.streaming.stateStore.providerClass":"org.apache.spark.sql.execution.streaming.state.HDFSBackedStateStoreProvider","spark.sql.streaming.stateStore.rocksdb.formatVersion":"5","spark.sql.streaming.stateStore.encodingFormat":"unsaferow","spark.sql.streaming.statefulOperator.useStrictDistribution":"true","spark.sql.streaming.flatMapGroupsWithState.stateFormatVersion":"2","spark.sql.streaming.multipleWatermarkPolicy":"min","spark.sql.streaming.aggregation.stateFormatVersion":"2","spark.sql.shuffle.partitions":"3","spark.sql.streaming.join.stateFormatVersion":"2","spark.sql.streaming.stateStore.compression.codec":"lz4","spark.sql.optimizer.pruneFiltersCanPruneStreamingSubplan":"false"}}
-{"sensor-events":{"0":2205,"1":2283,"2":2517}}
-Latest committed batches: [0, 1, 2, 3]
-
-$ docker compose logs --tail=30 processing
-Exit-Code: 0
-processing-1  | Starting IoT streaming processor
-processing-1  | Kafka topic: sensor-events
-processing-1  | Window duration: 60 seconds
-processing-1  | Watermark delay: 30 seconds
-processing-1  | Trigger interval: 5 seconds
-processing-1  | 26/12/01 19:41:51 WARN ResolveWriteToStream: spark.sql.adaptive.enabled is not supported in streaming DataFrames/Datasets and will be disabled.
-[Ausschnitt: Bibliotheks-Startmeldungen weggelassen.]
-
-$ git ls-files .env
-Exit-Code: 0
-
-$ git check-ignore .env
-Exit-Code: 0
-.env
-
-$ git diff --check
-Exit-Code: 0
-
-$ git status --short --branch
-Exit-Code: 0
-## main...origin/main
- M .env.example
- M compose.yaml
-?? database/
-?? processing/
-?? tests/
-
-$ git log -1 --oneline
-Exit-Code: 0
-bdc04c9 Implement Kafka ingestion and IoT sensor producer
-
-GEHEIMNISPRÜFUNG
-.env: ignoriert, nicht getrackt, Dateirechte 0600.
-Keine der beiden lokalen Passwortzeichenfolgen in Datenbank-/Processing-Logs
-oder den geänderten Quelldateien gefunden. Auch dieser Bericht wurde geprüft.
+PRESERVATION
+The Kafka, PostgreSQL and Spark checkpoint named volumes were retained.
+The earlier console checkpoint was retained separately from /checkpoints/postgres.
+No database/topic/checkpoint reset or volume deletion was used for these tests.
+No repository commit or push was performed during that historical verification.
+That work was committed before the subsequent Phase 2 task began.

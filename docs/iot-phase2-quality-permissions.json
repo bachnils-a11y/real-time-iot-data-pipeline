@@ -1,0 +1,12 @@
+{
+  "read_events": 0,
+  "insert": "denied",
+  "update": "denied",
+  "delete": "denied",
+  "truncate": "denied",
+  "create_table": "denied",
+  "create_temp": "denied",
+  "create_schema": "denied",
+  "create_role": "denied",
+  "drop_table": "denied"
+}

@@ -1,11 +1,14 @@
 
 import os
+import json
+from pathlib import Path
 from datetime import timezone
 
 import psycopg
 
 from pyspark.sql import SparkSession
 from pyspark.sql import functions as F
+from pyspark.sql.streaming import StreamingQueryListener
 from pyspark.sql.types import (
     StructType,
     StructField,
@@ -35,6 +38,7 @@ EVENT_SCHEMA = StructType([
     StructField("event_time", StringType(), True),
     StructField("temperature", DoubleType(), True),
     StructField("humidity", DoubleType(), True),
+    StructField("_corrupt_record", StringType(), True),
 ])
 
 
@@ -71,12 +75,14 @@ def parse_and_validate(raw_events):
     events = (
         raw_events
         .select(
+            F.try_parse_json(F.col("value").cast("string")).alias("document"),
             F.from_json(
                 F.col("value").cast("string"),
                 EVENT_SCHEMA
             ).alias("event")
         )
-        .select("event.*")
+        .select("event.*", "document")
+        .withColumn("event_time_text", F.col("event_time"))
         .withColumn(
             "event_time",
             F.try_to_timestamp(F.col("event_time"))
@@ -89,7 +95,14 @@ def parse_and_validate(raw_events):
     ]
 
     return events.filter(
-        F.col("event_id").isNotNull()
+        F.col("_corrupt_record").isNull()
+        & (F.schema_of_variant(F.try_variant_get("document", "$.event_id", "variant")) == "STRING")
+        & (F.schema_of_variant(F.try_variant_get("document", "$.sensor_id", "variant")) == "STRING")
+        & (F.schema_of_variant(F.try_variant_get("document", "$.event_time", "variant")) == "STRING")
+        & F.schema_of_variant(F.try_variant_get("document", "$.temperature", "variant")).rlike(r"^(BIGINT|DOUBLE|DECIMAL\(.*\))$")
+        & F.schema_of_variant(F.try_variant_get("document", "$.humidity", "variant")).rlike(r"^(BIGINT|DOUBLE|DECIMAL\(.*\))$")
+        & F.col("event_time_text").rlike(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|\+00:00)$")
+        & F.col("event_id").isNotNull()
         & (F.length(F.trim(F.col("event_id"))) > 0)
         & F.col("sensor_id").isin(valid_sensor_ids)
         & F.col("event_time").isNotNull()
@@ -185,8 +198,31 @@ def write_to_postgres(batch_df, batch_id):
     print(f"Batch {batch_id}: {len(records)} aggregate rows written to PostgreSQL")
 
 
+class ProgressRecorder(StreamingQueryListener):
+    """Keep completed-batch evidence next to the checkpoint (no event payloads)."""
+    def onQueryStarted(self, event):
+        pass
+
+    def onQueryTerminated(self, event):
+        pass
+
+    def onQueryIdle(self, event):
+        pass
+
+    def onQueryProgress(self, event):
+        progress = json.loads(event.progress.json)
+        directory = Path(CHECKPOINT_LOCATION) / "observations"
+        directory.mkdir(parents=True, exist_ok=True)
+        target = directory / f"{progress['batchId']:020d}.json"
+        temporary = target.with_suffix(".tmp")
+        temporary.write_text(json.dumps(progress))
+        temporary.replace(target)
+        print("PROGRESS " + json.dumps(progress), flush=True)
+
+
 def main():
     spark = create_spark_session()
+    spark.streams.addListener(ProgressRecorder())
 
     raw_events = read_events(spark)
     valid_events = parse_and_validate(raw_events)

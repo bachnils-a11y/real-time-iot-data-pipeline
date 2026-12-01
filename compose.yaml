@@ -44,6 +44,18 @@ services:
       retries: 10
       start_period: 30s
 
+  kafka-init:
+    image: apache/kafka:4.3.2
+    restart: "no"
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: ["/bin/bash", "/init/init-topic.sh"]
+    volumes:
+      - ./kafka/init-topic.sh:/init/init-topic.sh:ro
+    networks:
+      - pipeline_network
+
   producer:
     build: ./producer
 
@@ -53,6 +65,8 @@ services:
     depends_on:
       kafka:
         condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
 
     environment:
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
@@ -67,10 +81,13 @@ services:
 
   processing:
     build: ./processing
+    restart: unless-stopped
 
     depends_on:
       kafka:
         condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
       database:
         condition: service_healthy
 
@@ -118,12 +135,14 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       IOT_WRITER_PASSWORD: ${IOT_WRITER_PASSWORD:?Set IOT_WRITER_PASSWORD in .env}
+      IOT_READER_PASSWORD: ${IOT_READER_PASSWORD:?Set IOT_READER_PASSWORD in .env}
       TZ: UTC
       PGTZ: UTC
 
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./database/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+      - ./database/reader.sql:/opt/iot/reader.sql:ro
 
     networks:
       - database_network
