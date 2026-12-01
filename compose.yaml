@@ -65,9 +65,84 @@ services:
     networks:
       - pipeline_network
 
+  processing:
+    build: ./processing
+
+    depends_on:
+      kafka:
+        condition: service_healthy
+      database:
+        condition: service_healthy
+
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      KAFKA_TOPIC: sensor-events
+      NUM_SENSORS: ${NUM_SENSORS:-100}
+      WINDOW_DURATION: ${WINDOW_DURATION:-60 seconds}
+      WATERMARK_DELAY: ${WATERMARK_DELAY:-30 seconds}
+      TRIGGER_INTERVAL: ${TRIGGER_INTERVAL:-5 seconds}
+      CHECKPOINT_LOCATION: /checkpoints/postgres
+      DB_HOST: database
+      DB_NAME: iot_data
+      DB_USER: iot_writer
+      DB_PASSWORD: ${IOT_WRITER_PASSWORD:?Set IOT_WRITER_PASSWORD in .env}
+      TZ: UTC
+
+    entrypoint:
+      - /opt/spark/bin/spark-submit
+
+    command:
+      - --master
+      - local[2]
+      - --driver-memory
+      - 2g
+      - --packages
+      - org.apache.spark:spark-sql-kafka-0-10_2.13:4.0.1
+      - --conf
+      - spark.jars.ivy=/tmp/.ivy2
+      - /app/stream_processor.py
+
+    volumes:
+      - spark_checkpoints:/checkpoints
+
+    networks:
+      - pipeline_network
+      - database_network
+
+  database:
+    image: postgres:17
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: iot_data
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      IOT_WRITER_PASSWORD: ${IOT_WRITER_PASSWORD:?Set IOT_WRITER_PASSWORD in .env}
+      TZ: UTC
+      PGTZ: UTC
+
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+
+    networks:
+      - database_network
+
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "iot_data"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
 volumes:
   kafka_data:
+  spark_checkpoints:
+  postgres_data:
 
 networks:
   pipeline_network:
     driver: bridge
+  database_network:
+    driver: bridge
+    internal: true
